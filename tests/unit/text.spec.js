@@ -42,6 +42,103 @@ describe('Text', () => {
       ).toEqual(['Longer', 'Walker', 'Hill']);
     });
 
+    describe('embedded font shaping at wrap boundaries', () => {
+      test.each([
+        ['Roboto-Regular.ttf', 'Jane Taylor', 56.402, {}, ['Jane Taylor']],
+        [
+          'Roboto-Regular.ttf',
+          'Jane Taylor',
+          56.294,
+          { features: ['kern'] },
+          ['Jane Taylor'],
+        ],
+        ['Montserrat-Bold.otf', 'North-America', 85.773, {}, ['North-America']],
+        [
+          'Montserrat-Bold.otf',
+          'North-Carolina',
+          85.316,
+          {},
+          ['North-', 'Carolina'],
+        ],
+        [
+          'Montserrat-Bold.otf',
+          'North-America',
+          85.773,
+          { horizontalScaling: 75 },
+          ['North-America'],
+        ],
+      ])(
+        '%s wraps %s at %s with %j',
+        (font, text, width, options, expected) => {
+          document.font('tests/fonts/' + font, 11);
+          const draw = vi.spyOn(document, '_fragment');
+          document.text(text, { width, ...options });
+          expect(draw.mock.calls.map(([line]) => line)).toEqual(expected);
+        },
+      );
+
+      test('uses the features of the current continued fragment', () => {
+        document.font('tests/fonts/Roboto-Regular.ttf', 11);
+        document.text('X', {
+          width: document.widthOfString('X') + 56.294,
+          continued: true,
+        });
+        const draw = vi.spyOn(document, '_fragment');
+        document.text('Jane Taylor', { features: ['kern'] });
+        expect(draw.mock.calls.map(([line]) => line)).toEqual(['Jane Taylor']);
+      });
+
+      test('only reshapes the affected run with the cache disabled', () => {
+        const doc = new PDFDocument({ fontLayoutCache: false }).font(
+          'tests/fonts/Montserrat-Bold.otf',
+          11,
+        );
+        const runs = vi.spyOn(doc._font, 'layoutRun');
+        const text = 'Visit North-America';
+        doc.text(text, {
+          width: doc.widthOfString(text) + 0.01,
+          continued: true,
+        });
+        expect(runs.mock.calls.map(([run]) => run)).toContain('North-America');
+        expect(
+          runs.mock.calls.every(([run]) => !run.startsWith('Visit North')),
+        ).toBe(true);
+        expect(doc._wrapper.continuedX).toBeCloseTo(doc.widthOfString(text), 4);
+      });
+
+      test('preserves forced splits and discretionary hyphens', () => {
+        document.font('tests/fonts/Roboto-Regular.ttf', 11);
+        const draw = vi.spyOn(document, '_fragment');
+        const options = { features: ['kern'] };
+        document.text('aaaaaa', {
+          ...options,
+          width: document.widthOfString('aaa', options) + 0.01,
+        });
+        document.text('a computer\u00adscreen', {
+          ...options,
+          width: document.widthOfString('a computer-', options) + 1,
+        });
+        expect(draw.mock.calls.map(([line]) => line)).toEqual([
+          'aaa',
+          'aaa',
+          'a computer-',
+          'screen',
+        ]);
+      });
+
+      test.each(['North-America', 'North-Carolina', 'Visit North-America'])(
+        'the fragment after %s starts at its drawn width',
+        (text) => {
+          document.font('tests/fonts/Montserrat-Bold.otf', 11);
+          const width = document.widthOfString(text);
+          document.text(text, { width: 200, continued: true }).text('!');
+          const [first, second] = parseTextStreams(collectPdf(document));
+          expect(second.x - first.x).toBeCloseTo(width, 4);
+          expect(second.y).toBe(first.y);
+        },
+      );
+    });
+
     test('with simple content', () => {
       const docData = logData(document);
 

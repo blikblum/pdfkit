@@ -2,6 +2,7 @@
 
 ### Unreleased
 
+- Fix embedded-font text wrapping early or overflowing when shaping changes the width across a break opportunity. Continued text now accounts for the same adjustment.
 - Account for standard-font kerning across word boundaries when wrapping text. This keeps names such as `Jane Walker` on one line at their measured width and prevents premature truncation in table cells. Fixes #1882
 - Omit trailing whitespace when drawing completed wrapped lines. This centers visible text and keeps wrapped Arabic text shaped with OpenType features inside the right margin. Measure aligned lines and decorations from the drawn text, and count word spacing once when positioning continued segments. Fixes #1174 and #1422
 - Fix the browser build throwing on import where `import.meta.url` is undefined, as in bundles for Cloudflare Workers. It now registers its embedded sRGB ICC profile under a fixed name instead of a URL. Fixes #1873
